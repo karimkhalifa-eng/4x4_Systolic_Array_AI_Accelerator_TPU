@@ -1,0 +1,214 @@
+Simplified TPU Project --- Specifications
+Document: TPU-SPEC-001
+Version: 0.1 --- Initial proposal
+Status: Draft --- architectural decisions to be reviewed before RTL
+implementation
+1. Project objective
+Design and verify a simplified, parameterized Tensor Processing Unit
+(TPU)-style accelerator in SystemVerilog. The initial implementation
+uses a 4 × 4 systolic array and should be structured so the array size
+can be increased by changing a parameter.
+
+The project is an educational RTL implementation inspired by the TPU
+architecture in Figure 7.12 and Section 7.4, "Google's Tensor Processing
+Unit, an Inference Data Center Accelerator," in Computer Architecture:
+A Quantitative Approach, Sixth Edition, by John L. Hennessy and David
+A. Patterson.
+
+This is not a cycle-accurate reproduction of Google's production
+TPU. It is a smaller design that demonstrates the central architecture
+and dataflow.
+2. Main functional goal
+The first milestone is matrix multiplication:
+
+\(C = A `\times `{=tex}B\)
+
+For the initial configuration:
+- A is an N × N input matrix.
+- B is an N × N weight matrix.
+- C is an N × N result matrix.
+- N = 4 by default.
+- Each output element is the dot product of one row of A and one
+  column of B.
+The implementation must produce correct results for directed test cases
+and a range of randomized test cases.
+3. Parameterization
+  Parameter        Initial value Meaning
+  N                          4 Number of rows and columns in the systolic array
+DATA_WIDTH                 8 Width of input activation and weight values
+ACC_WIDTH                 32 Width of accumulated results
+
+The array must be generated using parameterized RTL constructs (for
+example, generate loops), not sixteen separately hard-coded processing
+elements.
+
+The design should avoid unnecessary assumptions that prevent increasing
+N. Any limits caused by FPGA resources or timing must be documented.
+4. Proposed numerical behavior
+Initial proposal, subject to confirmation:
+- Activations: signed 8-bit two's-complement integers.
+- Weights: signed 8-bit two's-complement integers.
+- Multiplication: signed 8 × 8 → 16-bit product.
+- Accumulation: signed 32-bit accumulator.
+- Each processing element performs multiply-accumulate (MAC):
+  acc_next = acc_current + activation * weight
+- No rounding, saturation, or quantization is applied in the first
+  milestone.
+- Overflow behavior is the natural fixed-width 32-bit result; tests
+  should avoid overflow initially.
+5. Initial architecture and block responsibilities
+The design will be divided into independently understandable and
+testable modules.
+  Block                   Responsibility          Initial implementation
+direction
+  Top-level TPU           Connects all blocks and Structural
+exposes the external    SystemVerilog
+interface               
+
+  Controller / sequencer  Starts an operation,    Small FSM
+sequences data movement
+and reports completion  
+
+  Activation storage      Stores input matrix A   Small on-chip register
+and supplies values to  array or inferred
+the array               memory
+
+  Weight storage / feeder Stores matrix B and     Small on-chip register
+feeds weights into the  array or inferred
+array                   memory
+
+  Systolic array          Performs parallel       N × N generated PE
+multiply-accumulate     array
+operations              
+
+  Processing element (PE) Multiplies its          Signed MAC datapath
+activation and weight
+inputs, accumulates
+partial sums, forwards
+operands                
+
+  Accumulator / result    Holds completed output  32-bit registers or
+storage                 values                  inferred memory
+Output interface        Makes completed matrix  Simple valid/ready or
+C available to the      read interface
+testbench or external
+logic
+Simplifications relative to the reference TPU
+The following production-scale features are not part of the first
+milestone:
+- PCIe Gen3 host interface.
+- DDR3 interfaces and external weight DRAM.
+- Production-scale unified buffer and weight FIFO capacities.
+- 256 × 256 matrix unit.
+- Full TPU instruction set and software stack.
+- Convolution, pooling, sigmoid, and tanh support.
+- DMA engine and production throughput/bandwidth targets.
+The first implementation uses small on-chip storage and a simple control
+interface. These choices keep the project focused on the systolic
+datapath and its control.
+6. Systolic-array behavior
+The systolic array is the computational core.
+- The array contains N × N processing elements.
+- Each PE performs a multiply-accumulate operation.
+- Data moves between neighboring PEs in a regular, clocked pattern.
+- The array must be designed with an explicitly documented
+  operand-injection and partial-sum movement scheme.
+- Reset must place the array and control logic in a known state.
+- A new operation must not accidentally include stale partial sums
+  from a previous operation.
+Architecture decision still to finalize: the exact systolic dataflow
+(for example, output-stationary versus another mapping), operand
+skewing, and cycle schedule. These must be drawn and worked through with
+a 2 × 2 example before coding the array.
+7. Control and interface requirements
+The initial top-level interface is expected to include:
+- clk
+- active-low or active-high reset (to be selected consistently)
+- operation start signal
+- input matrix loading mechanism
+- completion signal (done)
+- result readout mechanism
+Exact port names, reset polarity, and whether loading is serial or
+parallel will be specified after the top-level interface is drawn.
+
+The controller must prevent the array from starting before all required
+inputs are loaded. It must indicate when results are valid.
+8. Verification requirements
+Every module must have an independent testbench before top-level
+integration.
+
+Minimum verification milestones:
+1. Processing element: positive, negative, zero, and repeated MAC
+   operations.
+2. Storage blocks: write, read, reset/initialization behavior as
+   specified.
+3. Systolic array: verify a small matrix multiplication and check
+   the expected output values.
+4. Controller: verify legal sequencing, start behavior, busy
+   behavior, and completion.
+5. Top-level TPU: verify complete 4 × 4 matrix multiplication.
+6. Regression: run multiple directed and randomized matrix cases.
+Testbenches should check results automatically and print clear PASS/FAIL
+messages. Waveforms should be used to inspect timing and data movement
+when debugging.
+9. Toolchain and implementation constraints
+- RTL language: SystemVerilog.
+- Simulation: Questa/ModelSim.
+- Synthesis and hardware analysis: Intel Quartus Prime.
+- The design should be synthesizable; testbench-only constructs must
+  not enter synthesizable modules.
+- Use separate source files for independently testable blocks.
+- Keep a reproducible compile script and a clear project directory
+  structure.
+- Inspect the RTL Viewer and synthesis reports after integration.
+10. Performance and implementation measurements
+Do not assume the original TPU's bandwidth or performance figures apply
+to this educational design.
+
+After functional correctness, record:
+- Maximum clock frequency / critical path.
+- Logic utilization (ALMs or equivalent).
+- Register utilization.
+- Memory-bit utilization.
+- Latency in clock cycles for one N × N multiplication.
+- Throughput in completed matrix results per unit time, where
+  measurable.
+Compare configurations only under the same clock, data width, and test
+conditions.
+11. Development workflow
+1. Review and approve this specification.
+2. Study the reference TPU architecture and identify the features
+   retained in this project.
+3. Draw the simplified top-level block diagram.
+4. Define the matrix dataflow and cycle schedule using a 2 × 2 example.
+5. Define module interfaces.
+6. Implement and test each module independently.
+7. Integrate the modules.
+8. Verify the complete 4 × 4 matrix multiplication.
+9. Synthesize in Quartus and analyze timing/resources.
+10. Increase N to demonstrate parameterized scaling, subject to
+    available FPGA resources.
+12. Open decisions to settle before RTL
+- Signed or unsigned arithmetic? (Proposed: signed.)
+- Input and weight widths? (Proposed: 8 bits each.)
+- Accumulator width? (Proposed: 32 bits.)
+- Systolic dataflow and operand injection schedule?
+- Parallel matrix loading or serial loading?
+- Should the first version support only matrix multiplication?
+  (Proposed: yes.)
+- Reset polarity and synchronous/asynchronous reset?
+- Result readout interface?
+- Target FPGA board/device, if hardware deployment is required?
+13. Reference
+Hennessy, John L., and David A. Patterson. Computer Architecture: A
+Quantitative Approach, Sixth Edition. Morgan Kaufmann / Elsevier, 2019.
+Chapter 7, Section 7.4, "Google's Tensor Processing Unit, an Inference
+Data Center Accelerator," especially Figure 7.12 and the discussion of
+the TPU instruction set and microarchitecture (book pages 557--560).
+
+The reference describes the original TPU as a host-controlled inference
+coprocessor. Its matrix multiply unit is a 256 × 256 systolic array of
+8-bit arithmetic units; products feed 32-bit accumulators. A weight FIFO
+supplies weights, a unified buffer stores activations, and activation
+hardware applies nonlinear functions. This project intentionally scales
+down and simplifies those ideas.
