@@ -10,7 +10,7 @@ module pe #(
     input logic signed [DATA_WIDTH-1:0] weight_in,
     input logic act_in_valid,
     input logic weight_in_valid,
-    input logic acc_done;
+    input logic acc_done,
 
     output logic signed [DATA_WIDTH-1:0] act_out,
     output logic signed [DATA_WIDTH-1:0] weight_out,
