@@ -37,8 +37,8 @@ generate
 endgenerate
 
 generate
-    for(genvar i = 0 ; i < N ; i++) begin ROW
-        for(genvar j =0 ; j< N ; j++) begin COL
+    for(genvar i = 0 ; i < N ; i++) begin : ROW
+        for(genvar j =0 ; j< N ; j++) begin : COL
             pe #(
                 .DATA_WIDTH(DATA_WIDTH),
                 .ACC_WIDTH(ACC_WIDTH)
